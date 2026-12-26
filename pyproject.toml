@@ -1,0 +1,14 @@
+[project]
+name = "python-manager"
+version = "0.1.0"
+description = "See, install and cleanly remove Python versions, packages and .venv folders on Windows."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PySide6-Essentials>=6.7", "packaging>=23"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pyinstaller"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["net: needs the internet and takes longer"]

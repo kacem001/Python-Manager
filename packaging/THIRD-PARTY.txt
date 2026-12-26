@@ -1,0 +1,7 @@
+Python Manager includes:
+
+Qt 6 and PySide6   LGPL v3   https://doc.qt.io/qtforpython-6/licenses.html
+Python             PSF       https://docs.python.org/3/license.html
+packaging          Apache 2.0 or BSD   https://github.com/pypa/packaging
+Bricolage Grotesque, Figtree   SIL Open Font License 1.1   https://openfontlicense.org
+Built with PyInstaller   https://pyinstaller.org

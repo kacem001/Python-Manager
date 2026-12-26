@@ -1,0 +1,1 @@
+Keeps settings next to the exe.
