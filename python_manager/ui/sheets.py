@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLineEdit, QProgressBar, QScrollArea, QVBoxLayout,
                                QWidget)
@@ -39,7 +39,9 @@ class Sheet(QWidget):
         head.addWidget(self.x, 0, Qt.AlignmentFlag.AlignTop)
         self.col.addLayout(head)
         self.setAccessibleName(title)
+        self.fitting = False
         win.base.installEventFilter(self)
+        self.card.installEventFilter(self)
 
     def open(self):
         if self.win.sheet:
@@ -68,7 +70,11 @@ class Sheet(QWidget):
         self.deleteLater()
 
     def fit(self):
+        self.fitting = True
         self.setGeometry(self.win.base.rect())
+        for w in self.card.findChildren(QWidget):   # Qt leaves out widgets that were only just added
+            if w.isHidden() and not w.isWindow() and not w.testAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide):
+                w.show()
         w = min(self.width_, self.width() - 40)
         lay = self.card.layout()
         lay.activate()
@@ -76,9 +82,13 @@ class Sheet(QWidget):
         room = min(h, self.height() - 30)
         self.card.setFixedSize(w, h)
         self.area.setGeometry((self.width() - w) // 2, max(15, (self.height() - room) // 2), w + (10 if h > room else 0), room)
+        self.fitting = False
 
     def eventFilter(self, obj, e):
-        if e.type() == QEvent.Type.Resize:
+        if obj is self.card:
+            if e.type() == QEvent.Type.LayoutRequest and not self.fitting:    # its content changed
+                QTimer.singleShot(0, self, self.fit)
+        elif e.type() == QEvent.Type.Resize:
             self.fit()
         return False
 

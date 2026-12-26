@@ -1,6 +1,6 @@
 [project]
 name = "python-manager"
-version = "0.1.0"
+version = "0.1.1"
 description = "See, install and cleanly remove Python versions, packages and .venv folders on Windows."
 readme = "README.md"
 license = { file = "LICENSE" }

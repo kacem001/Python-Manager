@@ -63,6 +63,8 @@ def pc(monkeypatch, tmp_path):
         here.append(make(r.version))
     monkeypatch.setattr(versions, "uninstall", uninstall)
     monkeypatch.setattr(versions, "install", install)
+    monkeypatch.setattr(versions, "default_state", lambda: ("before", None))
+    monkeypatch.setattr(versions, "restore_default", lambda state: log.append(("restore", state[0])))
     monkeypatch.setattr(versions, "set_default", lambda ctx, v: log.append(("default", v.version)))
     return log
 
@@ -105,6 +107,13 @@ def test_uninstall_one_version_and_undo(win, pc):
     assert win.bar.act.text() == "Undo"
 
 
+def test_never_says_removed_when_it_came_back(win, pc, monkeypatch):
+    monkeypatch.setattr(versions, "uninstall", lambda *a: {"cleaned": [], "hurt": []})
+    win.uninstall_version(win.versions[1], [], None)
+    idle(win)
+    assert "installed it again" in win.bar.text.text()
+
+
 def test_uninstall_sheet_and_self_protection(win, pc, monkeypatch):
     v = win.versions[1]
     monkeypatch.setattr(sys, "base_prefix", v.prefix)
@@ -130,7 +139,8 @@ def test_default_and_undo(win, pc):
     idle(win)
     win.undo_()
     idle(win)
-    assert pc == [("default", "3.12.10"), ("default", "3.15.0")]
+    assert pc == [("default", "3.12.10"), ("restore", "before")]
+    assert [v.version for v in win.versions if v.default] == ["3.15.0"]
 
 
 def test_removing_a_needed_package_asks_first(win, pc):
@@ -187,6 +197,33 @@ def test_nothing_is_cut_off_in_the_smallest_window(win):
         QApplication.processEvents()
         assert win.base.rect().contains(sheet.area.geometry())
         sheet.close_()
+
+
+def test_install_progress_is_not_squashed(win, monkeypatch):
+    stop = []
+
+    def slow(ctx, r, mode="auto", upgrade=False):
+        ctx.say("Installing, and this line is long enough to need a second row in the window " * 2, 1)
+        while not stop:
+            ctx.check()
+            time.sleep(.01)
+    monkeypatch.setattr(versions, "install", slow)
+    win.open_install()
+    QApplication.processEvents()
+    win.sheet.find.setText("3.13")
+    QTest.keyClick(win.sheet.find, Qt.Key.Key_Return)
+    sheet = win.sheet
+    wait(lambda: sheet.note.text().startswith("Installing"))
+    for _ in range(20):
+        QApplication.processEvents()
+    parts = [sheet.title, sheet.steps, sheet.prog, sheet.note, next(b for b in sheet.findChildren(QPushButton) if b.text().strip() == "Cancel")]
+    spots = [w.rect().translated(w.mapTo(sheet, QPoint(0, 0))) for w in parts]
+    assert sheet.steps.height() == 120
+    for above, below in zip(spots, spots[1:]):
+        assert above.bottom() < below.top()
+    assert sheet.area.geometry().contains(spots[-1])
+    stop.append(1)
+    idle(win)
 
 
 def test_closing_during_a_task_asks(win):

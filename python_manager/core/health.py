@@ -22,6 +22,24 @@ def user_path() -> list[str]:
     return [p for p in _read_path()[0].split(";") if p.strip()]
 
 
+def path_text() -> str:
+    return _read_path()[0]
+
+
+def first_python() -> str | None:
+    """The folder that answers when a new terminal runs "python"."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment") as key:
+            machine = str(winreg.QueryValueEx(key, "Path")[0])
+    except OSError:
+        machine = ""
+    for p in (machine + ";" + path_text()).split(";"):
+        folder = os.path.expandvars(p.strip().strip('"'))
+        if folder and os.path.lexists(os.path.join(folder, "python.exe")):
+            return folder
+    return None
+
+
 def write_path(parts: list[str]) -> str:
     """Save the user's PATH and tell Windows. Returns the old text, for undo."""
     old, kind = _read_path()

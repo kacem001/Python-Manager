@@ -416,7 +416,10 @@ class Window(QMainWindow):
                     raise AppError(f"{p.name} could not be rebuilt, so nothing was uninstalled. {exc}") from None
             result = versions.uninstall(ctx, v, everything)
             result["hurt"] = versions.still_working(ctx, [x for x in everything if x is not v])
-            return result, versions.scan(ctx), [self._load(ctx, p) for p in paths]
+            now = versions.scan(ctx)
+            if any(x.key == v.key for x in now):
+                raise AppError(f"Python {v.label} was removed, but another program installed it again. Close your editors and terminals, then try again.")
+            return result, now, [self._load(ctx, p) for p in paths]
 
         def done(got):
             result, self.versions, found = got
@@ -450,16 +453,25 @@ class Window(QMainWindow):
         self.do(f"Bringing back Python {release.version}", work, done)
 
     def make_default(self, v):
-        old = next((x for x in self.versions if x.default), None)
+        flags = {x.key: x.default for x in self.versions}
 
         def work(ctx):
+            state = versions.default_state()
             versions.set_default(ctx, v)
+            return state
+
+        def mark(which):
+            for x in self.versions:
+                x.default = which.get(x.key, False)
+
+        def undo(state):
+            return lambda: self.do("Undoing", lambda ctx: versions.restore_default(state),
+                                   lambda _: (mark(flags), "The default is back the way it was")[-1])
 
         def done(_):
-            for x in self.versions:
-                x.default = x is v or x.key == v.key
+            mark({v.key: True})
             return f"Python {v.label} is now the default. Open a new terminal to use it."
-        self.do("Changing the default", work, done, lambda _: (lambda: self.make_default(old)) if old and old.kind == v.kind == "manager" else None)
+        self.do("Changing the default", work, done, undo)
 
     def repair(self, v):
         def work(ctx):

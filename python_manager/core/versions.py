@@ -194,6 +194,12 @@ def scan(ctx: Ctx, details: bool = True) -> list[PyVersion]:
                 _ask(v, ctx)
             v.remove_cmd = next((c for ver, bits, c in removers if ver == v.version and bits == (v.arch or "64")), "")
     result = sorted(found.values(), key=lambda v: v.order, reverse=True)
+    from . import health
+    first = files.norm(health.first_python() or "")
+    typed = next((v for v in result if v.key == first and v.kind != "manager"), None)
+    if typed:       # it comes before the install manager on PATH
+        for v in result:
+            v.default = v is typed
     if result and not any(v.default for v in result):
         first = shutil.which("python")
         folder = files.norm(os.path.dirname(first)) if first else ""
@@ -303,7 +309,15 @@ def uninstall(ctx: Ctx, target: PyVersion, everything: list[PyVersion]) -> dict:
             raise AppError(f"Python {v.label} is stored inside this one's folder, so removing it is not safe.")
     ctx.say(f"Uninstalling Python {target.label}")
     if target.kind == "manager":
-        run([manager_exe(), "uninstall", "--yes", "--by-id", target.tag], ctx)
+        # Typing "py" downloads a missing default again, so it must stop being the default first.
+        state = default_state()
+        forget_default(target)
+        try:
+            run([manager_exe(), "uninstall", "--yes", "--by-id", target.tag], ctx)
+        except (AppError, Cancelled):
+            if os.path.isfile(target.exe):
+                restore_default(state)
+            raise
     elif target.kind == "installer":
         if not target.remove_cmd:
             raise AppError("Windows has no uninstaller for this Python. Its setup record is missing.")
@@ -358,6 +372,13 @@ def looks_like_python_folder(path: str) -> bool:
 
 def clean_leftovers(target: PyVersion, others: list[PyVersion]) -> list[str]:
     done = []
+    if target.kind == "manager":
+        for path in glob.glob(os.path.join(glob.escape(os.path.dirname(target.prefix)), "_cache", glob.escape(target.tag) + "-*.zip")):
+            try:
+                os.remove(path)     # the install manager's download, which it can always get again
+                done.append("download")
+            except OSError:
+                pass
     if target.kind != "store" and os.path.isdir(target.prefix) and looks_like_python_folder(target.prefix) \
             and not any(files.inside(v.prefix, target.prefix) for v in others):
         try:
@@ -387,9 +408,49 @@ def config_path() -> str:
     return os.path.join(os.environ["APPDATA"], "Python", "pymanager.json")
 
 
+def default_state() -> tuple[str, str | None]:
+    """Everything set_default can change, for an exact undo."""
+    from . import health
+    try:
+        with open(config_path(), encoding="utf-8-sig") as f:
+            return health.path_text(), f.read()
+    except OSError:
+        return health.path_text(), None
+
+
+def restore_default(state: tuple[str, str | None]) -> None:
+    from . import health
+    path_text, config = state
+    if health.path_text() != path_text:
+        health.write_path(path_text.split(";"))
+    if config is not None:
+        with open(config_path(), "w", encoding="utf-8") as f:
+            f.write(config)
+    elif os.path.exists(config_path()):
+        os.remove(config_path())
+
+
+def forget_default(target: PyVersion, path: str | None = None) -> None:
+    path = path or config_path()
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            data = json.load(f)
+        tag = str(data["default_tag"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    if not re.fullmatch(re.escape(target.short) + r"(\.\d+\S*)?(-\w+)?", tag.rpartition("\\")[2]):
+        return
+    del data["default_tag"]
+    if data:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+    else:
+        os.remove(path)
+
+
 def set_default(ctx: Ctx, target: PyVersion, path: str | None = None) -> None:
+    from . import health
     if target.kind != "manager":
-        from . import health
         folders = [target.prefix, os.path.join(target.prefix, "Scripts")]
         health.put_first_on_path(folders)
         return
@@ -406,11 +467,17 @@ def set_default(ctx: Ctx, target: PyVersion, path: str | None = None) -> None:
     with open(path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     os.replace(path + ".tmp", path)
+    # Another Python earlier on PATH would still answer when the user types "python".
+    first, shortcuts = health.first_python(), os.path.join(os.path.dirname(target.prefix), "bin")
+    if path == config_path() and first and os.path.isfile(os.path.join(first, "Lib", "os.py")) and os.path.isdir(shortcuts):
+        health.put_first_on_path([shortcuts])
 
 
 def repair(ctx: Ctx, target: PyVersion) -> str:
     ctx.say(f"Checking Python {target.label}")
-    test = "import ssl, sqlite3, ctypes, json, venv, ensurepip; print('fine')"
+    test = ("import ssl, sqlite3, ctypes, json, venv, ensurepip, asyncio, email, urllib.request, zipfile, logging; "
+            "ssl.create_default_context, sqlite3.connect, ctypes.c_int, json.loads, venv.create, ensurepip.version, asyncio.run, "
+            "email.message_from_string, urllib.request.urlopen, zipfile.ZipFile, logging.getLogger; print('fine')")
     try:
         run([target.exe, "-I", "-c", test], ctx, timeout=60)
     except Cancelled:
@@ -420,7 +487,9 @@ def repair(ctx: Ctx, target: PyVersion) -> str:
             raise AppError(f"Python {target.label} is damaged. Uninstall it here, then install it again.") from None
         keep = packages.pins(target.packages)
         ctx.say("Reinstalling it")
-        run([manager_exe(), "install", "--yes", "--repair", "--by-id", target.tag], ctx)
+        # Not --by-id: the install manager 26.5 crashes when that is combined with --repair.
+        end = re.search(r"-(arm64|64|32)$", target.tag)
+        run([manager_exe(), "install", "--yes", "--repair", target.version + (end.group(0) if end else "")], ctx)
         if keep:
             packages.install(ctx, target.exe, keep)
         return f"Python {target.label} was damaged and is reinstalled"

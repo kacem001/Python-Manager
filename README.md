@@ -21,8 +21,8 @@ Most changes have an Undo button. Deleted `.venv` folders and backups go to the 
 
 Download it from [Releases](https://github.com/kacem001/Python-Manager/releases/latest).
 
-- **Setup**: run `Python-Manager-0.1.0-Setup.exe`. It installs for you only, so it needs no administrator, and adds a Start menu entry. Remove it from Windows Settings, Apps.
-- **Portable**: run `Python-Manager-0.1.0-Portable.exe` from any folder or USB stick. It keeps its settings in a `Python Manager data` folder next to it.
+- **Setup**: run `Python-Manager-0.1.1-Setup.exe`. It installs for you only, so it needs no administrator, and adds a Start menu entry. Remove it from Windows Settings, Apps.
+- **Portable**: run `Python-Manager-0.1.1-Portable.exe` from any folder or USB stick. It keeps its settings in a `Python Manager data` folder next to it.
 
 You do not need Python for either of them. The files are not signed yet, so Windows may show "Windows protected your PC" the first time. Press **More info**, then **Run anyway**.
 

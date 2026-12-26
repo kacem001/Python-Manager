@@ -237,3 +237,22 @@ def test_store_survives_damage(tmp_path):
     (tmp_path / "settings.json").write_text('{"theme": 5, "projects": ["a"]}')
     s = Store(str(tmp_path))
     assert s["theme"] == "system" and s["projects"] == ["a"]
+
+
+@pytest.mark.parametrize("tag, gone", [("3.13", True), ("3.13-64", True), ("3.13.2", True), ("PythonCore\\3.13-64", True), ("3.1", False), ("3.12", False), ("3", False)])
+def test_removed_version_is_not_left_as_default(tmp_path, tag, gone):
+    path = tmp_path / "pymanager.json"
+    path.write_text(json.dumps({"default_tag": tag, "keep": 1}))
+    versions.forget_default(versions.PyVersion("3.13.17", "C:\\x", "", "manager"), str(path))
+    assert json.loads(path.read_text()) == ({"keep": 1} if gone else {"default_tag": tag, "keep": 1})
+
+
+def test_uninstall_clears_only_its_own_download(tmp_path, monkeypatch):
+    cache = tmp_path / "_cache"
+    cache.mkdir()
+    for n in ("pythoncore-3.13-64-3.13.17.zip", "pythoncore-3.12-64-3.12.10.zip"):
+        (cache / n).write_text("x")
+    v = versions.PyVersion("3.13.17", str(tmp_path / "pythoncore-3.13-64"), "", "manager", tag="pythoncore-3.13-64")
+    monkeypatch.setattr(versions.packages, "user_dir", lambda short: str(tmp_path / "none" / "site-packages"))
+    assert versions.clean_leftovers(v, []) == ["download"]
+    assert [p.name for p in cache.iterdir()] == ["pythoncore-3.12-64-3.12.10.zip"]
