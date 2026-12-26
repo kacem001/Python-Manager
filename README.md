@@ -66,4 +66,8 @@ They appear in `dist`. The version number is in `python_manager/__init__.py`.
 
 `python_manager/core` does the work and has no window code. `python_manager/ui` is the window. Tests marked `net` use the internet and temporary folders.
 
-Fonts: Bricolage Grotesque and Figtree, both under the SIL Open Font License.
+## Licence
+
+[MIT](LICENSE). You can use, change and share the code.
+
+The app also includes parts by other people, listed in [THIRD-PARTY.txt](packaging/THIRD-PARTY.txt). Fonts: Bricolage Grotesque and Figtree, both under the SIL Open Font License.
